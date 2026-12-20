@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recorder GUI Manager</title>
+  <link rel="stylesheet" href="static/styles.css" />
+</head>
+
+<body>
+  <header>
+    <div class="title-area">
+      <h1 data-i18n="appTitle">Recorder GUI Manager</h1>
+      <div class="stats-bar" id="statsBar">Loading...</div>
+    </div>
+    <div class="actions">
+      <button type="button" id="refreshBtn" data-i18n="refreshBtn">Refresh</button>
+      <button type="button" id="saveBtn" class="primary">Save</button>
+      <button type="button" id="restartHaBtn" class="warning" data-i18n="restartHaBtn">Restart HA</button>
+
+      <div class="menu-wrapper" id="moreMenuWrapper">
+        <button type="button" id="moreMenuBtn" class="icon-btn" aria-haspopup="true" aria-expanded="false"
+          aria-controls="moreMenu" title="More actions">⋯</button>
+        <div class="dropdown-menu hidden" id="moreMenu" role="menu">
+          <div class="menu-group">
+            <button type="button" role="menuitem" id="yamlPreviewBtn" data-i18n="yamlPreviewBtn">YAML preview</button>
+            <button type="button" role="menuitem" id="exportYamlBtn" data-i18n="exportBtn">Export</button>
+            <button type="button" role="menuitem" id="importYamlBtn" data-i18n="importBtn">Import</button>
+            <button type="button" role="menuitem" id="backupsBtn" data-i18n="backupsBtn">Backups</button>
+          </div>
+          <div class="menu-sep"></div>
+          <div class="menu-group">
+            <button type="button" role="menuitem" id="themeBtn"></button>
+            <div class="menu-lang-row">
+              <label for="langSelect">🌐</label>
+              <select id="langSelect" class="lang-select" aria-label="Language"></select>
+            </div>
+          </div>
+          <div class="menu-sep"></div>
+          <div class="menu-group">
+            <button type="button" role="menuitem" data-stop-addon data-i18n="stopAddonBtn"
+              data-i18n-title="stopAddonTooltip">Sleep mode</button>
+            <button type="button" role="menuitem" id="revertBtn" class="menu-danger" data-i18n="revertBtn">Uninstall
+              App</button>
+          </div>
+        </div>
+      </div>
+      <input type="file" id="importYamlInput" accept=".yaml,.yml" class="hidden" />
+    </div>
+  </header>
+
+  <main class="container">
+
+    <div class="banner danger hidden" id="errorBanner" role="alert">
+      <div class="flex-1">
+        <strong data-i18n="loadErrorTitle">Error loading Recorder GUI Manager state</strong>
+        <div id="loadErrorDetail" class="sub-detail"></div>
+      </div>
+      <div>
+        <button type="button" id="errorRefreshBtn" data-i18n="refreshBtn">Refresh</button>
+      </div>
+    </div>
+
+    <div class="banner restart-needed hidden" id="restartBanner">
+      <div class="flex-1">
+        <strong id="restartBannerTitleEl" data-i18n="restartBannerTitle">Changes saved to
+          recorder_manager.yaml!</strong>
+        <div class="sub-detail" id="restartBannerDescEl" data-i18n="restartBannerDesc">
+          New exclusion rules take effect only after restarting Home Assistant.
+        </div>
+      </div>
+      <div class="flex-row">
+        <button type="button" id="restartNowBannerBtn" class="primary" data-i18n="restartNowBtn">Restart Home Assistant
+          now</button>
+        <button type="button" id="restartLaterBannerBtn" data-i18n="laterBtn">Later</button>
+      </div>
+    </div>
+
+    <div class="banner warning hidden" id="includeBanner">
+      <div class="flex-1">
+        <strong data-i18n="includeBannerTitle">Allowlist mode (include:) is active in recorder_manager.yaml</strong>
+        <div class="sub-detail muted-note" data-i18n="includeBannerDesc">
+          Home Assistant only records entities matching your include rules. Unmatched entities are ignored
+          automatically.
+        </div>
+      </div>
+      <div>
+        <button type="button" id="switchExcludeBannerBtn" class="warning" data-i18n="switchToExcludeBtn">
+          Switch to Blocklist (exclude:)
+        </button>
+      </div>
+    </div>
+
+    <div class="banner warning hidden" id="driftBanner">
+      <div class="flex-1">
+        <strong data-i18n="driftTitle">Warning! A new recorder: block was detected in configuration.yaml!</strong>
+        <div class="sub-detail muted-note" data-i18n="driftDesc">
+          Something modified configuration.yaml since setup. Import and merge it into recorder_manager.yaml?
+        </div>
+        <pre id="driftCode" class="pre-box"></pre>
+      </div>
+      <div>
+        <button type="button" class="warning" id="driftMigrateBtn" data-i18n="driftMigrateBtn">Import and merge</button>
+      </div>
+    </div>
+
+    <details class="card card-spaced rules-accordion" id="rulesAccordion">
+      <summary class="accordion-summary">
+        <span class="accordion-title">⚙ Rules &amp; Settings</span>
+        <span class="accordion-hint muted-note">Wildcard globs, domains, events, retention &amp; database
+          maintenance</span>
+      </summary>
+
+      <div class="accordion-body">
+        <div class="rules-settings-grid">
+          <div class="panel-col">
+            <div class="panel-col-header">
+              <h3 id="globCardTitleEl" data-i18n="globCardTitle">Exclude wildcard patterns (entity_globs)</h3>
+              <button type="button" id="modeToggleBtn" class="btn-sm"></button>
+            </div>
+            <div class="inline-form">
+              <input type="text" id="globInput" data-i18n-placeholder="globPlaceholder"
+                placeholder="e.g. sensor.*_rssi or sensor.esp_*" />
+              <button type="button" id="addGlobBtn" data-i18n="addBtn">Add</button>
+            </div>
+            <div class="glob-live-preview" id="globLivePreview"></div>
+            <div class="chip-list" id="globList"></div>
+          </div>
+
+          <div class="panel-col">
+            <div class="panel-col-header">
+              <h3 id="generalCardTitleEl" data-i18n="generalCardTitle">Domains &amp; Event Types</h3>
+            </div>
+            <div class="inline-form">
+              <select id="domainRuleSelect"></select>
+              <button type="button" id="domainRuleBtn"></button>
+            </div>
+            <div class="chip-list" id="domainList"></div>
+
+            <div class="sub-rule-block">
+              <div class="inline-form">
+                <input type="text" id="eventTypeInput" list="commonEventTypes"
+                  data-i18n-placeholder="eventTypePlaceholder"
+                  placeholder="Event type (e.g. call_service, automation_triggered)" />
+                <datalist id="commonEventTypes">
+                  <option value="call_service"></option>
+                  <option value="service_registered"></option>
+                  <option value="automation_triggered"></option>
+                  <option value="script_started"></option>
+                  <option value="component_loaded"></option>
+                  <option value="homeassistant_start"></option>
+                  <option value="homeassistant_stop"></option>
+                  <option value="state_changed"></option>
+                  <option value="time_changed"></option>
+                  <option value="system_log_event"></option>
+                  <option value="lovelace_updated"></option>
+                  <option value="panels_updated"></option>
+                  <option value="themes_updated"></option>
+                </datalist>
+                <button type="button" id="eventRuleBtn"></button>
+              </div>
+              <div class="chip-list" id="eventTypeList"></div>
+            </div>
+          </div>
+
+          <div class="panel-col">
+            <div class="panel-col-header">
+              <h3>Recorder Settings</h3>
+            </div>
+            <div class="settings-stack">
+              <label class="opt-label">
+                <span data-i18n="keepDaysLabel">Purge keep days:</span>
+                <a href="https://www.home-assistant.io/integrations/recorder/#purge_keep_days" target="_blank"
+                  rel="noopener noreferrer" class="info-link" title="Home Assistant Recorder docs: purge_keep_days"
+                  aria-label="purge_keep_days documentation">ⓘ</a>
+                <input type="number" id="purgeKeepDays" min="1" max="3650" placeholder="10" class="num-input-sm" />
+              </label>
+              <label class="opt-label">
+                <span data-i18n="commitIntervalLabel">Commit interval (s):</span>
+                <a href="https://www.home-assistant.io/integrations/recorder/#commit_interval" target="_blank"
+                  rel="noopener noreferrer" class="info-link" title="Home Assistant Recorder docs: commit_interval"
+                  aria-label="commit_interval documentation">ⓘ</a>
+                <input type="number" id="commitInterval" min="0" max="3600" class="num-input-sm"
+                  data-i18n-placeholder="commitIntervalPlaceholder" placeholder="5" />
+              </label>
+              <div class="flex-row">
+                <label class="opt-label check">
+                  <input type="checkbox" id="autoPurgeCheck" />
+                  <span data-i18n="autoPurgeLabel">Auto purge</span>
+                  <a href="https://www.home-assistant.io/integrations/recorder/#auto_purge" target="_blank"
+                    rel="noopener noreferrer" class="info-link" title="Home Assistant Recorder docs: auto_purge"
+                    aria-label="auto_purge documentation">ⓘ</a>
+                </label>
+                <label class="opt-label check" id="autoRepackLabelWrap">
+                  <input type="checkbox" id="autoRepackCheck" />
+                  <span data-i18n="autoRepackLabel">Auto repack</span>
+                  <a href="https://www.home-assistant.io/integrations/recorder/#auto_repack" target="_blank"
+                    rel="noopener noreferrer" class="info-link" title="Home Assistant Recorder docs: auto_repack"
+                    aria-label="auto_repack documentation">ⓘ</a>
+                </label>
+              </div>
+              <div class="flex-row sub-rule-block">
+                <button type="button" id="openRepackBtn" class="warning btn-sm" data-i18n="repackBtn">Database
+                  Repack</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <div class="card card-spaced">
+      <div class="card-header-row">
+        <h2 data-i18n="filterCardTitle">Search &amp; Filter Entities</h2>
+        <div class="flex-row">
+          <span id="filterCountLabel" class="stats-bar"></span>
+          <button type="button" id="globalBulkPurgeBtn" class="danger btn-sm hidden"></button>
+          <button type="button" id="expandAllBtn" class="btn-sm" data-i18n="expandAllBtn">Expand all</button>
+          <button type="button" id="collapseAllBtn" class="btn-sm" data-i18n="collapseAllBtn">Collapse all</button>
+        </div>
+      </div>
+
+      <div class="filter-grid">
+        <div class="field-group">
+          <label for="searchInput" data-i18n="searchLabel">Search (name, entity_id, device)</label>
+          <input type="text" id="searchInput" data-i18n-placeholder="searchPlaceholder"
+            placeholder="e.g. binary, light, sensor..." />
+        </div>
+        <div class="field-group">
+          <label for="domainFilter" data-i18n="domainFilterLabel">Domain filter</label>
+          <select id="domainFilter"></select>
+        </div>
+        <div class="field-group">
+          <label for="statusFilter" data-i18n="statusFilterLabel">Recording status</label>
+          <select id="statusFilter">
+            <option value="all" data-i18n="statusAll">All statuses</option>
+            <option value="recorded" data-i18n="statusRecorded">Recorded only</option>
+            <option value="excluded" data-i18n="statusExcluded">Excluded / Not recorded</option>
+            <option value="direct_excluded" data-i18n="statusDirectExcluded">Directly configured (entities)</option>
+            <option value="disabled" data-i18n="statusDisabled">Disabled entities only</option>
+            <option value="unavailable" data-i18n="statusUnavailable">Unavailable entities only</option>
+            <option value="orphaned" data-i18n="statusOrphaned">Orphaned / Deleted entities only</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="sortMode" data-i18n="sortLabel">Sort by</label>
+          <select id="sortMode">
+            <option value="name_asc" data-i18n="sortAlphaAsc">ABC order (Device &amp; Entity)</option>
+            <option value="records_desc" data-i18n="sortRecordsDesc">DB records (descending)</option>
+            <option value="entity_id" data-i18n="sortEntityId">Entity ID (ABC)</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="viewMode" data-i18n="viewLabel">View mode</label>
+          <select id="viewMode">
+            <option value="grouped" data-i18n="viewGrouped">Grouped by device</option>
+            <option value="flat" data-i18n="viewFlat">Flat list</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div id="entitiesContainer"></div>
+  </main>
+
+  <div class="modal-backdrop" id="firstRunModal" role="dialog" aria-modal="true" aria-labelledby="firstRunTitleEl">
+    <div class="modal">
+      <h2 id="firstRunTitleEl" class="text-warning" data-i18n="firstRunTitle">First Run – Safety Information</h2>
+      <p data-i18n="firstRunIntro">
+        Recorder GUI Manager stores your recording rules in recorder_manager.yaml and attaches it to configuration.yaml
+        via recorder: !include recorder_manager.yaml.
+      </p>
+      <ul>
+        <li data-i18n="firstRunBullet1">Data loss warning: Future state changes of excluded entities will not be
+          recorded. The Purge action permanently deletes historical records from the database.</li>
+        <li data-i18n="firstRunBullet2">Automatic backup: A backup of configuration.yaml is created in
+          recorder_manager_backups/ during initial setup.</li>
+        <li data-i18n="firstRunBullet3">Migration: If configuration.yaml already has a recorder: section, it will be
+          commented out and migrated automatically.</li>
+      </ul>
+      <div class="modal-actions">
+        <button type="button" data-stop-addon data-i18n="cancelStopBtn">Cancel (Sleep mode)</button>
+        <button type="button" class="primary" id="confirmInitBtn" data-initial-focus data-i18n="confirmInitBtn">I
+          understand, initialize setup</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="purgeModal" role="dialog" aria-modal="true" aria-labelledby="purgeModalTitleEl"
+    data-close-on-backdrop="true">
+    <div class="modal">
+      <h2 id="purgeModalTitleEl" class="text-danger" data-i18n="purgeModalTitle">Purge Entity History</h2>
+      <p id="purgeSummary"></p>
+      <div class="purge-list-box hidden" id="purgeEntityListBox"></div>
+      <div class="disclaimer-box" data-i18n="purgeDisclaimer">
+        Warning: Purging history is an irreversible action. This application assumes no responsibility or liability for
+        any data loss or database changes.
+      </div>
+      <label class="purge-exclude-box">
+        <input type="checkbox" id="purgeAlsoExcludeCheck" />
+        <span id="purgeAlsoExcludeLabelEl" data-i18n="purgeAlsoExcludeLabel">Also exclude selected entities from future
+          recording and save YAML</span>
+      </label>
+      <label class="opt-label my-3">
+        <span data-i18n="purgeKeepDaysLabel">Days to keep (keep_days, 0 = delete all history immediately):</span>
+        <input type="number" id="purgeDaysInput" value="0" min="0" max="3650" class="num-input-md" />
+      </label>
+      <div class="modal-actions">
+        <button type="button" data-close-modal="purgeModal" data-initial-focus data-i18n="cancelBtn">Cancel</button>
+        <button type="button" class="danger" id="executePurgeBtn" data-i18n="executePurgeBtn">Execute Purge</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="backupsModal" role="dialog" aria-modal="true" aria-labelledby="backupsModalTitleEl"
+    data-close-on-backdrop="true">
+    <div class="modal">
+      <h2 id="backupsModalTitleEl" data-i18n="backupsModalTitle">Configuration Backups</h2>
+      <div id="backupsList" class="backup-list"></div>
+      <div class="modal-actions">
+        <button type="button" data-close-modal="backupsModal" data-initial-focus data-i18n="closeBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="codeModal" role="dialog" aria-modal="true" aria-labelledby="codeModalTitle"
+    data-close-on-backdrop="true">
+    <div class="modal modal-xl">
+      <h2 id="codeModalTitle"></h2>
+      <p id="codeModalIntro" class="hidden"></p>
+      <pre id="codeModalContent" class="pre-box pre-code"></pre>
+      <div class="modal-actions">
+        <button type="button" class="primary" data-close-modal="codeModal" data-initial-focus
+          data-i18n="closeBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="confirmDialogModal" role="dialog" aria-modal="true"
+    aria-labelledby="confirmDialogTitle">
+    <div class="modal">
+      <h2 id="confirmDialogTitle"></h2>
+      <p id="confirmDialogMessage"></p>
+      <div class="modal-actions">
+        <button type="button" id="confirmDialogCancelBtn" data-initial-focus data-i18n="cancelBtn">Cancel</button>
+        <button type="button" id="confirmDialogOkBtn" class="primary"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="static/app.js" defer></script>
+</body>
+
+</html>
