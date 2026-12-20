@@ -6,14 +6,14 @@
 
 A web-based management interface integrated directly into Home Assistant via Ingress:
 
-- **Database & Disk Usage Analytics:** Inspect exact SQLite record counts, estimated disk space per entity and per device, separate WAL (`home-assistant_v2.db-wal`) size reporting, and reclaimable space hints after purges.
-- **Device & Flat Views:** Browse entities grouped by device (with one-click whole-device exclusion/inclusion) or switch to a flat list.
-- **Wildcard, Domain & Event Rules:** Manage `entity_globs` with live entity match previews while typing, plus domain-level and event-type rules in both Blocklist (`exclude:`) and Allowlist (`include:`) modes.
+- **Database & Disk Usage Analytics:** Inspect exact SQLite record counts, estimated disk space with byte-based percentage share (`%`) per entity and per device, last recorded state change timestamps (`last_updated_ts`), separate WAL (`home-assistant_v2.db-wal`) size reporting, and reclaimable space hints after purges.
+- **Quick Filters, Device & Flat Views:** Filter instantly with **Top 10**, **> 10k**, and **Orphaned / Disabled** buttons. Browse entities grouped by device (with one-click whole-device exclusion/inclusion) or switch to a flat list.
+- **Wildcard, Domain & Event Rules:** Manage `entity_globs` with live entity match counts, validation warnings, and a dry-run match list, plus domain-level and event-type rules in both Blocklist (`exclude:`) and Allowlist (`include:`) modes.
+- **Two-Step Save with Diff Preview & Undo:** Review line-by-line `+` / `-` changes before saving to `recorder_manager.yaml`, and revert unsaved edits with **Undo All**.
+- **Automatic & Manual Setup Modes:** Choose **Automatic setup** (creates `.initial.bak`, migrates existing `recorder:` rules, and links `configuration.yaml`) or **Manual mode** (leaves `configuration.yaml` completely untouched during setup and uninstall).
 - **Recorder Tuning:** Configure `purge_keep_days`, `commit_interval`, `auto_purge`, and `auto_repack` directly from the collapsible **Rules & Settings** panel.
 - **Single & Bulk History Purge + Repack:** Select contiguous ranges with `Shift + Click` to delete historical records (`recorder.purge_entities`), and run **Database Repack** (`recorder.purge` with `repack: true`) to reclaim disk space.
-- **Backup Restore, Export & Import:** Download or upload `recorder_manager.yaml` with one click, and browse or restore timestamped `configuration.yaml` backups directly from the UI.
-- **Orphaned Entity Detection:** Identify and clean up stale database records left behind by deleted entities.
-- **Safe YAML Management & Drift Protection:** Stores rules in `recorder_manager.yaml` (`recorder: !include recorder_manager.yaml`), creates an automatic backup of `configuration.yaml`, detects configuration drift, validates configuration before restarting Home Assistant, and supports clean one-click reversion before uninstalling.
+- **Backup Restore, Export & Import:** Create manual `.manual.bak` snapshots, restore timestamped `configuration.yaml` backups, and download or upload `recorder_manager.yaml` with one click.
 - **Zero-Idle Resource Usage:** Automatically enters sleep mode after inactivity (default: 10 minutes) or manually via **`⋯` → Sleep mode**, consuming 0% CPU and RAM when closed.
 - **Dark & Light Theme + Multi-Language UI:** Available in English and Hungarian out of the box, with automatic preference persistence and easy JSON localization support.
 
@@ -48,4 +48,4 @@ For detailed setup instructions, configuration details, and uninstall/revert ste
 ## Disclaimer
 
 > [!WARNING]
-> This tool modifies `configuration.yaml` (after creating an automatic backup) and can permanently delete historical database records via Home Assistant's `recorder.purge_entities` service. Always verify your exclusions and purge settings before applying changes.
+> This tool can modify `configuration.yaml` in **Automatic setup** mode (after creating an automatic backup), or leave it completely untouched in **Manual mode**. It can also permanently delete historical database records via Home Assistant's `recorder.purge_entities` service. This app is provided "as is" without warranty of any kind — always verify your exclusions and purge settings before applying changes.

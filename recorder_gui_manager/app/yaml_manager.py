@@ -11,6 +11,7 @@ import yaml
 
 MANAGED_FILENAME = "recorder_manager.yaml"
 BACKUP_DIRNAME = "recorder_manager_backups"
+MODE_FILENAME = ".recorder_manager_mode"
 COMMENT_PREFIX = "# [Recorder GUI Manager] "
 INCLUDE_LINE = "recorder: !include recorder_manager.yaml"
 
@@ -89,6 +90,7 @@ class YAMLManager:
         self.main_config_path = self.config_dir / "configuration.yaml"
         self.managed_config_path = self.config_dir / MANAGED_FILENAME
         self.backup_dir = self.config_dir / BACKUP_DIRNAME
+        self.mode_path = self.backup_dir / MODE_FILENAME
 
     @staticmethod
     def _default_config() -> dict[str, Any]:
@@ -367,8 +369,6 @@ class YAMLManager:
         if not self.main_config_path.exists():
             return
         self.backup_dir.mkdir(parents=True, exist_ok=True)
-        if list(self.backup_dir.glob("configuration.yaml.*.initial.bak")):
-            return
         ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         backup_target = self.backup_dir / f"configuration.yaml.{ts}.initial.bak"
         shutil.copy2(self.main_config_path, backup_target)
@@ -410,13 +410,26 @@ class YAMLManager:
             if new_lines and new_lines[-1].strip():
                 new_lines.append("")
             new_lines.append(INCLUDE_LINE)
+            
+        if is_first_run:
+            self.set_install_mode("auto")
 
         _atomic_write_text(self.main_config_path, "\n".join(new_lines) + "\n")
         return {"migrated_blocks": migrated_count}
 
+    def create_managed_only(self) -> dict[str, Any]:
+        """Creates recorder_manager.yaml without modifying configuration.yaml."""
+        current_cfg = self.load_managed_config()
+        self.save_managed_config(current_cfg)
+        self.set_install_mode("manual")
+        return {"manual_mode": True, "include_line": INCLUDE_LINE}
+
     def revert_configuration(self) -> dict[str, Any]:
+        mode = self.get_install_mode()
         uncommented_lines = 0
-        if self.main_config_path.exists():
+        touched_main = False
+
+        if mode == "auto" and self.main_config_path.exists():
             lines = self.main_config_path.read_text(encoding="utf-8").splitlines()
             restored: list[str] = []
             for line in lines:
@@ -431,9 +444,30 @@ class YAMLManager:
                 restored.pop()
             content = ("\n".join(restored) + "\n") if restored else ""
             _atomic_write_text(self.main_config_path, content)
+            touched_main = True
 
         self.managed_config_path.unlink(missing_ok=True)
-        return {"uncommented_lines": uncommented_lines}
+        self.mode_path.unlink(missing_ok=True)
+        return {
+            "mode": mode,
+            "configuration_modified": touched_main,
+            "uncommented_lines": uncommented_lines,
+        }
+
+    def create_manual_backup(self) -> dict[str, Any]:
+        if not self.main_config_path.exists():
+            raise ValueError("configuration.yaml not found")
+        self.backup_dir.mkdir(parents=True, exist_ok=True)
+        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        backup_name = f"configuration.yaml.{ts}.manual.bak"
+        backup_target = self.backup_dir / backup_name
+        shutil.copy2(self.main_config_path, backup_target)
+        stat = backup_target.stat()
+        return {
+            "filename": backup_name,
+            "size_bytes": stat.st_size,
+            "modified_ts": stat.st_mtime,
+        }
 
     def list_backups(self) -> list[dict[str, Any]]:
         if not self.backup_dir.exists():
@@ -487,3 +521,19 @@ class YAMLManager:
         if not isinstance(loaded, dict):
             raise TypeError("Uploaded YAML must contain a mapping")
         return self.save_managed_config(loaded)
+
+    def set_install_mode(self, mode: str) -> None:
+        self.backup_dir.mkdir(parents=True, exist_ok=True)
+        _atomic_write_text(self.mode_path, f"{mode}\n")
+
+
+    def get_install_mode(self) -> str:
+        if self.mode_path.exists():
+            mode = self.mode_path.read_text(encoding="utf-8").strip().lower()
+            if mode in ("auto", "manual"):
+                return mode
+        if self.main_config_path.exists():
+            text = self.main_config_path.read_text(encoding="utf-8")
+            if COMMENT_PREFIX in text:
+                return "auto"
+        return "manual"

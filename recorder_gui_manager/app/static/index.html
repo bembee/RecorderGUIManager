@@ -16,6 +16,7 @@
     </div>
     <div class="actions">
       <button type="button" id="refreshBtn" data-i18n="refreshBtn">Refresh</button>
+      <button type="button" id="undoChangesBtn" class="hidden" data-i18n="undoBtn">Undo All</button>
       <button type="button" id="saveBtn" class="primary">Save</button>
       <button type="button" id="restartHaBtn" class="warning" data-i18n="restartHaBtn">Restart HA</button>
 
@@ -92,6 +93,16 @@
       </div>
     </div>
 
+    <div class="banner warning hidden" id="manualSetupBanner">
+      <div class="flex-1">
+        <strong data-i18n="manualBannerTitle">Manual mode active — configuration.yaml was not modified</strong>
+        <div class="sub-detail muted-note" data-i18n="manualBannerDesc">
+          Add the following line to your configuration.yaml and restart Home Assistant to apply your rules:
+        </div>
+        <pre class="pre-box">recorder: !include recorder_manager.yaml</pre>
+      </div>
+    </div>
+
     <div class="banner warning hidden" id="driftBanner">
       <div class="flex-1">
         <strong data-i18n="driftTitle">Warning! A new recorder: block was detected in configuration.yaml!</strong>
@@ -107,7 +118,7 @@
 
     <details class="card card-spaced rules-accordion" id="rulesAccordion">
       <summary class="accordion-summary">
-        <span class="accordion-title">⚙ Rules &amp; Settings</span>
+        <span class="accordion-title">Rules &amp; Settings</span>
         <span class="accordion-hint muted-note">Wildcard globs, domains, events, retention &amp; database
           maintenance</span>
       </summary>
@@ -181,8 +192,7 @@
                 <a href="https://www.home-assistant.io/integrations/recorder/#commit_interval" target="_blank"
                   rel="noopener noreferrer" class="info-link" title="Home Assistant Recorder docs: commit_interval"
                   aria-label="commit_interval documentation">ⓘ</a>
-                <input type="number" id="commitInterval" min="0" max="3600" class="num-input-sm"
-                  data-i18n-placeholder="commitIntervalPlaceholder" placeholder="5" />
+                <input type="number" id="commitInterval" min="0" max="3600" class="num-input-sm" placeholder="5" />
               </label>
               <div class="flex-row">
                 <label class="opt-label check">
@@ -212,7 +222,16 @@
 
     <div class="card card-spaced">
       <div class="card-header-row">
-        <h2 data-i18n="filterCardTitle">Search &amp; Filter Entities</h2>
+        <div class="filter-header-left">
+          <h3 data-i18n="filterCardTitle">Search &amp; Filter Entities</h3>
+          <div class="quick-filter-bar">
+            <button type="button" class="btn-xs" data-quick-filter="top10" data-i18n="qfTop10">Top 10</button>
+            <button type="button" class="btn-xs" data-quick-filter="over10k" data-i18n="qfOver10k">&gt; 10k</button>
+            <button type="button" class="btn-xs" data-quick-filter="cleanup" data-i18n="qfCleanup">Orphaned /
+              Disabled</button>
+          </div>
+        </div>
+
         <div class="flex-row">
           <span id="filterCountLabel" class="stats-bar"></span>
           <button type="button" id="globalBulkPurgeBtn" class="danger btn-sm hidden"></button>
@@ -264,24 +283,49 @@
   </main>
 
   <div class="modal-backdrop" id="firstRunModal" role="dialog" aria-modal="true" aria-labelledby="firstRunTitleEl">
-    <div class="modal">
-      <h2 id="firstRunTitleEl" class="text-warning" data-i18n="firstRunTitle">First Run – Safety Information</h2>
+    <div class="modal modal-lg">
+      <h2 id="firstRunTitleEl" class="text-warning" data-i18n="firstRunTitle">First Run – Choose Setup Mode</h2>
       <p data-i18n="firstRunIntro">
-        Recorder GUI Manager stores your recording rules in recorder_manager.yaml and attaches it to configuration.yaml
-        via recorder: !include recorder_manager.yaml.
+        Recorder GUI Manager stores your recording rules in <code>recorder_manager.yaml</code>. Choose how you want to
+        connect it to Home Assistant:
       </p>
-      <ul>
-        <li data-i18n="firstRunBullet1">Data loss warning: Future state changes of excluded entities will not be
-          recorded. The Purge action permanently deletes historical records from the database.</li>
-        <li data-i18n="firstRunBullet2">Automatic backup: A backup of configuration.yaml is created in
-          recorder_manager_backups/ during initial setup.</li>
-        <li data-i18n="firstRunBullet3">Migration: If configuration.yaml already has a recorder: section, it will be
-          commented out and migrated automatically.</li>
-      </ul>
-      <div class="modal-actions">
+
+      <div class="setup-mode-box">
+        <strong data-i18n="firstRunAutoTitle">Automatic setup (Recommended for beginners)</strong>
+        <ul>
+          <li data-i18n="firstRunAuto1">Creates an untouched backup (<code>.initial.bak</code>) of
+            <code>configuration.yaml</code>.
+          </li>
+          <li data-i18n="firstRunAuto2">Comments out any existing <code>recorder:</code> block and migrates its settings
+            into <code>recorder_manager.yaml</code>.</li>
+          <li data-i18n="firstRunAuto3">Adds <code>recorder: !include recorder_manager.yaml</code> automatically.</li>
+        </ul>
+      </div>
+
+      <div class="setup-mode-box">
+        <strong data-i18n="firstRunManualTitle">Manual mode (Advanced users)</strong>
+        <ul>
+          <li data-i18n="firstRunManual1">Does <strong>not</strong> modify <code>configuration.yaml</code> at all.</li>
+          <li data-i18n="firstRunManual2">Only creates and manages <code>recorder_manager.yaml</code>. Existing recorder
+            settings are <strong>not</strong> migrated automatically.</li>
+          <li data-i18n="firstRunManual3">You must manually add <code>recorder: !include recorder_manager.yaml</code> to
+            your <code>configuration.yaml</code> and restart Home Assistant.</li>
+        </ul>
+      </div>
+
+      <div class="disclaimer-box" data-i18n="firstRunDisclaimer">
+        Disclaimer: This app is provided "as is" without warranty of any kind. The developer assumes no responsibility
+        or liability for any configuration issues, data loss, database corruption, or other damages resulting from its
+        use.
+      </div>
+
+      <div class="modal-actions modal-actions-split">
         <button type="button" data-stop-addon data-i18n="cancelStopBtn">Cancel (Sleep mode)</button>
-        <button type="button" class="primary" id="confirmInitBtn" data-initial-focus data-i18n="confirmInitBtn">I
-          understand, initialize setup</button>
+        <div class="flex-row">
+          <button type="button" id="confirmManualInitBtn" data-i18n="confirmManualInitBtn">Manual mode</button>
+          <button type="button" class="primary" id="confirmInitBtn" data-initial-focus
+            data-i18n="confirmInitBtn">Automatic setup</button>
+        </div>
       </div>
     </div>
   </div>
@@ -315,9 +359,10 @@
   <div class="modal-backdrop" id="backupsModal" role="dialog" aria-modal="true" aria-labelledby="backupsModalTitleEl"
     data-close-on-backdrop="true">
     <div class="modal">
-      <h2 id="backupsModalTitleEl" data-i18n="backupsModalTitle">Configuration Backups</h2>
+      <h2 id="backupsModalTitleEl" data-i18n="backupsModalTitle">Configuration.yaml Backups</h2>
       <div id="backupsList" class="backup-list"></div>
       <div class="modal-actions">
+        <button type="button" id="createBackupBtn" data-i18n="createBackupBtn">Create backup now</button>
         <button type="button" data-close-modal="backupsModal" data-initial-focus data-i18n="closeBtn">Close</button>
       </div>
     </div>
@@ -330,7 +375,10 @@
       <p id="codeModalIntro" class="hidden"></p>
       <pre id="codeModalContent" class="pre-box pre-code"></pre>
       <div class="modal-actions">
-        <button type="button" class="primary" data-close-modal="codeModal" data-initial-focus
+        <button type="button" id="codeModalCancelBtn" class="hidden" data-close-modal="codeModal"
+          data-i18n="cancelBtn">Cancel</button>
+        <button type="button" id="codeModalConfirmBtn" class="primary hidden"></button>
+        <button type="button" id="codeModalCloseBtn" class="primary" data-close-modal="codeModal" data-initial-focus
           data-i18n="closeBtn">Close</button>
       </div>
     </div>

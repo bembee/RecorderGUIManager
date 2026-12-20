@@ -37,6 +37,10 @@
         modalStack: [],
         backdropMouseDownId: null,
         lastSelectedEntityId: null,
+        lastSavedConfig: null,
+        quickFilter: "none", // "none" | "top10" | "over10k" | "cleanup"
+        globPreviewMatches: [],
+        codeModalConfirmHandler: null,
     };
 
     const $ = (id) => document.getElementById(id);
@@ -536,6 +540,7 @@
         }
         btn.classList.add("unsaved");
         btn.textContent = t("saveBtnDirty");
+        showElement("undoChangesBtn", true);
     }
 
     function clearDirty() {
@@ -544,6 +549,20 @@
         btn.classList.remove("unsaved");
         btn.classList.add("primary");
         btn.textContent = t("saveBtn");
+        showElement("undoChangesBtn", false);
+    }
+
+    function undoUnsavedChanges() {
+        if (!state.dirty || !state.lastSavedConfig) return;
+        state.config = cloneData(state.lastSavedConfig);
+        ensureRuleSections();
+        state.activeRuleMode = hasActiveIncludeRules() ? "include" : "exclude";
+        clearDirty();
+        syncConfigToForm();
+        applyModeLabels();
+        populateDomainDropdowns();
+        renderAllConfigViews();
+        showToast(t("toastChangesReverted"));
     }
 
     function syncConfigToForm() {
@@ -682,25 +701,70 @@
         }
     }
 
+    function validateGlobPattern(val) {
+        const warnings = [];
+        if (/\s/.test(val)) {
+            warnings.push(t("globWarnSpace"));
+        }
+        const dotIdx = val.indexOf(".");
+        if (dotIdx === -1 && !val.startsWith("*")) {
+            warnings.push(t("globWarnNoDot"));
+        } else if (dotIdx > 0) {
+            const domainPart = val.slice(0, dotIdx);
+            const hasWildcardInDomain = domainPart.includes("*") || domainPart.includes("?");
+            const knownDomains = state.appState?.domains || [];
+            if (!hasWildcardInDomain && knownDomains.length > 0 && !knownDomains.includes(domainPart)) {
+                warnings.push(t("globWarnUnknownDomain", { domain: domainPart }));
+            }
+        }
+        if (!val.includes("*") && !val.includes("?")) {
+            warnings.push(t("globNoWildcardHint"));
+        }
+        return warnings;
+    }
+
     function updateGlobPreview() {
         const previewEl = $("globLivePreview");
         const inp = $("globInput");
         if (!previewEl || !inp) return;
         const val = inp.value.trim().toLowerCase();
         if (!val || !state.appState) {
+            state.globPreviewMatches = [];
             previewEl.textContent = "";
             return;
         }
+
         const rx = getGlobRegex(val);
         const entities = state.appState.entities || [];
-        let matchCount = 0;
+        const matches = [];
         for (const entity of entities) {
-            if (rx.test(entity.entity_id)) matchCount += 1;
+            if (rx.test(entity.entity_id)) matches.push(entity.entity_id);
         }
-        const hasWildcard = val.includes("*") || val.includes("?");
-        const matchText = escapeHtml(t("globLiveMatchCount", { count: formatNumber(matchCount) }));
-        const hintHtml = hasWildcard ? "" : `<span class="hint">${escapeHtml(t("globNoWildcardHint"))}</span>`;
-        previewEl.innerHTML = `${matchText}${hintHtml}`;
+        state.globPreviewMatches = matches;
+
+        const matchText = escapeHtml(t("globLiveMatchCount", { count: formatNumber(matches.length) }));
+        const dryRunBtn = matches.length > 0
+            ? ` <button type="button" class="link-btn" id="globDryRunBtn">${escapeHtml(t("globShowMatchesBtn"))}</button>`
+            : "";
+        const warnings = validateGlobPattern(val);
+        const hintHtml = warnings.length > 0
+            ? `<span class="hint">${escapeHtml(warnings.join(" • "))}</span>`
+            : "";
+
+        previewEl.innerHTML = `${matchText}${dryRunBtn}${hintHtml}`;
+        const btn = $("globDryRunBtn");
+        if (btn) btn.addEventListener("click", showGlobDryRun);
+    }
+
+    function showGlobDryRun() {
+        const val = $("globInput")?.value.trim().toLowerCase() || "";
+        const matches = state.globPreviewMatches || [];
+        if (matches.length === 0) return;
+        openCodeModal({
+            title: t("globDryRunTitle", { pattern: val }),
+            intro: t("globDryRunIntro", { count: formatNumber(matches.length) }),
+            content: matches.join("\n")
+        });
     }
 
     function renderGlobs() {
@@ -731,6 +795,23 @@
             renderGlobs();
             renderEntities();
         });
+    }
+
+    function setQuickFilter(mode) {
+        const next = state.quickFilter === mode ? "none" : mode;
+        state.quickFilter = next;
+
+        document.querySelectorAll("[data-quick-filter]").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.quickFilter === next);
+        });
+
+        if (next === "top10") {
+            $("viewMode").value = "flat";
+            $("sortMode").value = "records_desc";
+            onViewModeChange();
+            return;
+        }
+        renderEntities();
     }
 
     function renderDomains() {
@@ -896,6 +977,7 @@
         if (!keepDraftConfig) {
             clearDirty();
             state.config = cloneData(state.appState.config || {});
+            state.lastSavedConfig = cloneData(state.config);
             ensureRuleSections();
             state.activeRuleMode = hasActiveIncludeRules() ? "include" : "exclude";
             applyModeLabels();
@@ -911,6 +993,8 @@
         if (showDrift) {
             $("driftCode").textContent = state.appState.foreign_blocks.map((b) => b.raw_yaml).join("\n---\n");
         }
+        const showManualBanner = Boolean(state.appState.first_run_required && state.suppressFirstRunModal);
+        showElement("manualSetupBanner", showManualBanner);
 
         updateStatsBar();
         populateDomainDropdowns();
@@ -999,6 +1083,37 @@
         } catch (exc) {
             console.error("List backups error:", exc);
             listEl.innerHTML = `<div class="text-danger">${escapeHtml(t("errActionFailed"))}</div>`;
+        }
+    }
+
+    function formatLastUpdated(rawTs) {
+        if (rawTs === null || rawTs === undefined || rawTs === "") return "";
+        const num = Number(rawTs);
+        const dt = Number.isFinite(num) ? new Date(num * 1000) : new Date(String(rawTs));
+        if (Number.isNaN(dt.getTime())) return "";
+        try {
+            return dt.toLocaleString(state.lang === "hu" ? "hu-HU" : "en-US");
+        } catch (_) {
+            return dt.toLocaleString();
+        }
+    }
+
+    async function createManualBackup() {
+        const btn = $("createBackupBtn");
+        if (btn) btn.disabled = true;
+        try {
+            const { ok, data } = await apiRequest("api/backups/create", { method: "POST" });
+            if (!ok) {
+                showToast(getApiErrorMessage(data), "error");
+                return;
+            }
+            showToast(t("toastBackupCreated", { filename: data.filename }));
+            await openBackupsModal();
+        } catch (exc) {
+            console.error("Create backup error:", exc);
+            showToast(t("errActionFailed"), "error");
+        } finally {
+            if (btn) btn.disabled = false;
         }
     }
 
@@ -1169,6 +1284,8 @@
             if (status === "disabled" && !entity.is_disabled) continue;
             if (status === "unavailable" && !entity.is_unavailable) continue;
             if (status === "orphaned" && !entity.is_orphaned) continue;
+            if (state.quickFilter === "over10k" && entity.record_count < 10000) continue;
+            if (state.quickFilter === "cleanup" && !(entity.is_orphaned || entity.is_disabled)) continue;
 
             entries.push({ entity, evalState });
         }
@@ -1189,15 +1306,23 @@
             return cmp !== 0 ? cmp : ea.entity_id.localeCompare(eb.entity_id, state.lang, { sensitivity: "base" });
         });
 
+        if (state.quickFilter === "top10") return entries.slice(0, 10);
         return entries;
     }
 
-    function renderEntityRow(entry, activeEntitySet) {
+    function renderEntityRow(entry, activeEntitySet, totalBytes) {
         const { entity: e, evalState } = entry;
         const isChecked = activeEntitySet.has(e.entity_id);
         const checkboxLabel = state.activeRuleMode === "include"
             ? t("includeCheckboxLabel")
             : t("excludeCheckboxLabel");
+        const lastUpdatedStr = formatLastUpdated(e.last_updated_ts);
+        const lastUpdatedHtml = lastUpdatedStr
+            ? ` <span class="pct-inline" title="${escapeHtml(t("lastUpdatedTooltip"))}">• ${escapeHtml(lastUpdatedStr)}</span>`
+            : "";
+        const entityBytes = e.disk_bytes || 0;
+        const pct = totalBytes > 0 ? ((entityBytes / totalBytes) * 100).toFixed(1) : "0.0";
+        const pctHtml = entityBytes > 0 ? `<span class="pct-inline">(${pct}%)</span>` : "";
 
         let badgeHtml = `<span class="badge ${evalState.badgeClass}">${escapeHtml(t(evalState.badgeKey))}</span>`;
         if (e.is_disabled) badgeHtml += `<span class="badge disabled">${escapeHtml(t("badgeDisabled"))}</span>`;
@@ -1218,11 +1343,11 @@
             <span class="name-text">${escapeHtml(e.friendly_name)}</span>
             <span class="ext-icon" aria-hidden="true">↗</span>
           </a>
-          <div class="entity-id-sub"><code>${eidAttr}</code></div>
+          <div class="entity-id-sub"><code>${eidAttr}</code>${lastUpdatedHtml}</div>
         </td>
         <td>${badgeHtml}</td>
         <td class="num-cell"><strong>${formatNumber(e.record_count)}</strong></td>
-        <td class="num-cell size-cell">${escapeHtml(formatBytes(e.disk_bytes))}</td>
+        <td class="num-cell size-cell">${escapeHtml(formatBytes(e.disk_bytes))}${pctHtml}</td>
         <td>
           <label class="inline-check-label">
             <input type="checkbox" ${isChecked ? "checked" : ""} data-action="entity-rule" data-entity-id="${eidAttr}" />
@@ -1238,7 +1363,7 @@
     `;
     }
 
-    function buildTableHtml(entries, activeEntitySet, scopeDeviceId = null) {
+    function buildTableHtml(entries, activeEntitySet, scopeDeviceId = null, totalBytes = 0) {
         const allSelected = entries.length > 0 && entries.every((it) => state.selectedPurgeEntities.has(it.entity.entity_id));
         const someSelected = entries.some((it) => state.selectedPurgeEntities.has(it.entity.entity_id));
         const scopeAttr = scopeDeviceId === null ? "" : `data-device-id="${escapeHtml(scopeDeviceId)}"`;
@@ -1278,7 +1403,7 @@
               <th scope="col">${escapeHtml(t("thHistory"))}</th>
             </tr>
           </thead>
-          <tbody>${entries.map((entry) => renderEntityRow(entry, activeEntitySet)).join("")}</tbody>
+         <tbody>${entries.map((entry) => renderEntityRow(entry, activeEntitySet, totalBytes)).join("")}</tbody>
         </table>
       </div>
     `;
@@ -1325,9 +1450,20 @@
         const entries = getFilteredEntities(ruleSets);
         const activeEntitySet = new Set(getActiveSection().entities);
 
-        $("filterCountLabel").textContent = t("filterResultCount", {
+        let totalBytes = 0;
+        let recordedCount = 0;
+        let excludedCount = 0;
+        for (const entity of state.appState.entities) {
+            totalBytes += entity.disk_bytes || 0;
+            if (evaluateRecording(entity, ruleSets).recorded) recordedCount += 1;
+            else excludedCount += 1;
+        }
+        $("filterCountLabel").textContent = t("filterResultCountExtended", {
             shown: formatNumber(entries.length),
-            total: formatNumber(state.appState.entities.length)
+            total: formatNumber(state.appState.entities.length),
+            recorded: formatNumber(recordedCount),
+            excluded: formatNumber(excludedCount),
+            selected: formatNumber(state.selectedPurgeEntities.size)
         });
 
         const globalBulkBtn = $("globalBulkPurgeBtn");
@@ -1346,7 +1482,7 @@
         }
 
         if (viewMode === "flat") {
-            container.innerHTML = `<div class="device-group">${buildTableHtml(entries, activeEntitySet, null)}</div>`;
+            container.innerHTML = `<div class="device-group">${buildTableHtml(entries, activeEntitySet, null, totalBytes)}</div>`;
             applyIndeterminateStates(container);
             restoreFocusDescriptor(container, focusDescriptor);
             return;
@@ -1436,8 +1572,8 @@
               </button>
             </div>
           </div>
-          ${isExpanded ? buildTableHtml(g.items, activeEntitySet, g.device_id) : ""}
-        </div>
+          ${isExpanded ? buildTableHtml(g.items, activeEntitySet, g.device_id, totalBytes) : ""}
+          </div>
       `;
         }).join("");
 
@@ -1488,7 +1624,16 @@
         return header + (lines.length > 0 ? lines.join("\n") + "\n" : "{}\n");
     }
 
-    function openCodeModal({ title, intro = "", content, titleColorClass = "" }) {
+    function openCodeModal({
+        title,
+        intro = "",
+        content = "",
+        contentHtml = null,
+        titleColorClass = "",
+        confirmLabel = null,
+        confirmClass = "primary",
+        onConfirm = null
+    }) {
         const titleEl = $("codeModalTitle");
         titleEl.textContent = title;
         titleEl.className = titleColorClass;
@@ -1497,7 +1642,24 @@
         introEl.textContent = intro;
         showElement("codeModalIntro", Boolean(intro));
 
-        $("codeModalContent").textContent = content;
+        const contentEl = $("codeModalContent");
+        if (contentHtml !== null) {
+            contentEl.innerHTML = contentHtml;
+        } else {
+            contentEl.textContent = content;
+        }
+
+        const hasConfirm = Boolean(confirmLabel && typeof onConfirm === "function");
+        state.codeModalConfirmHandler = hasConfirm ? onConfirm : null;
+
+        const confirmBtn = $("codeModalConfirmBtn");
+        if (confirmBtn) {
+            confirmBtn.textContent = confirmLabel || "";
+            confirmBtn.className = hasConfirm ? confirmClass : "primary hidden";
+        }
+        showElement("codeModalCancelBtn", hasConfirm);
+        showElement("codeModalCloseBtn", !hasConfirm);
+
         openModal("codeModal");
     }
 
@@ -1538,6 +1700,27 @@
         }
     }
 
+    async function confirmManualInitialize() {
+        const btn = $("confirmManualInitBtn");
+        if (btn) btn.disabled = true;
+        try {
+            const { ok, data } = await apiRequest("api/initialize-manual", { method: "POST" });
+            if (ok) {
+                state.suppressFirstRunModal = true;
+                closeModal("firstRunModal");
+                showToast(t("toastManualInitDone"));
+                await loadState();
+            } else {
+                showToast(getApiErrorMessage(data), "error");
+            }
+        } catch (exc) {
+            console.error("Manual initialization error:", exc);
+            showToast(t("errActionFailed"), "error");
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
     async function migrateDrift() {
         const btn = $("driftMigrateBtn");
         btn.disabled = true;
@@ -1569,6 +1752,7 @@
         }
         if (data.config) {
             state.config = cloneData(data.config);
+            state.lastSavedConfig = cloneData(state.config);
             ensureRuleSections();
             state.activeRuleMode = hasActiveIncludeRules() ? "include" : "exclude";
             syncConfigToForm();
@@ -1578,9 +1762,59 @@
         showRestartBanner(false);
     }
 
-    async function saveConfig() {
+    function computeYamlDiffHtml(oldText, newText) {
+        const oldLines = String(oldText || "").split("\n");
+        const newLines = String(newText || "").split("\n");
+        const m = oldLines.length;
+        const n = newLines.length;
+
+        const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+        for (let i = m - 1; i >= 0; i -= 1) {
+            for (let j = n - 1; j >= 0; j -= 1) {
+                if (oldLines[i] === newLines[j]) {
+                    dp[i][j] = dp[i + 1][j + 1] + 1;
+                } else {
+                    dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1];
+                }
+            }
+        }
+
+        const out = [];
+        let i = 0;
+        let j = 0;
+        let changes = 0;
+
+        while (i < m && j < n) {
+            if (oldLines[i] === newLines[j]) {
+                i += 1;
+                j += 1;
+            } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+                out.push(`<span class="diff-line diff-del">- ${escapeHtml(oldLines[i])}</span>`);
+                i += 1;
+                changes += 1;
+            } else {
+                out.push(`<span class="diff-line diff-add">+ ${escapeHtml(newLines[j])}</span>`);
+                j += 1;
+                changes += 1;
+            }
+        }
+        while (i < m) {
+            out.push(`<span class="diff-line diff-del">- ${escapeHtml(oldLines[i])}</span>`);
+            i += 1;
+            changes += 1;
+        }
+        while (j < n) {
+            out.push(`<span class="diff-line diff-add">+ ${escapeHtml(newLines[j])}</span>`);
+            j += 1;
+            changes += 1;
+        }
+
+        return { changes, html: out.join("") };
+    }
+
+    async function executeConfirmedSave() {
+        closeModal("codeModal");
         if (!state.config) return;
-        updateGeneral();
         const btn = $("saveBtn");
         btn.disabled = true;
         try {
@@ -1601,14 +1835,45 @@
         }
     }
 
+    function saveConfig() {
+        if (!state.config) return;
+        updateGeneral();
+
+        const oldYaml = buildYamlPreview(state.lastSavedConfig || state.config);
+        const newYaml = buildYamlPreview(state.config);
+        const { changes, html } = computeYamlDiffHtml(oldYaml, newYaml);
+
+        if (changes === 0) {
+            showToast(t("toastNoChangesToSave"));
+            return;
+        }
+
+        openCodeModal({
+            title: t("saveDiffModalTitle"),
+            intro: t("saveDiffModalIntro", { count: formatNumber(changes) }),
+            contentHtml: html,
+            confirmLabel: t("confirmSaveBtn"),
+            confirmClass: "primary",
+            onConfirm: executeConfirmedSave
+        });
+    }
+
     async function confirmAndRevert() {
-        const message = [
-            t("revertModalIntro"),
-            `• ${t("revertBullet1")}`,
-            `• ${t("revertBullet2")}`,
-            `• ${t("revertBullet3")}`,
-            `• ${t("revertBullet4")}`
-        ].join("\n");
+        const isManual = state.appState?.install_mode === "manual";
+        const message = isManual
+            ? [
+                t("revertManualModalIntro"),
+                `• ${t("revertManualBullet1")}`,
+                `• ${t("revertManualBullet2")}`,
+                `• ${t("revertManualBullet3")}`
+            ].join("\n")
+            : [
+                t("revertModalIntro"),
+                `• ${t("revertBullet1")}`,
+                `• ${t("revertBullet2")}`,
+                `• ${t("revertBullet3")}`,
+                `• ${t("revertBullet4")}`
+            ].join("\n");
 
         const confirmed = await showConfirmModal({
             title: t("revertModalTitle"),
@@ -1630,9 +1895,13 @@
             showRestartBanner(true);
             await loadState();
 
+            const doneMsg = data.configuration_modified
+                ? `${t("revertDoneSummaryText", { lines: formatNumber(data.uncommented_lines || 0) })}\n\n${t("revertDoneNextStep")}`
+                : `${t("revertManualDoneSummaryText")}\n\n${t("revertDoneNextStep")}`;
+
             const shouldRestart = await showConfirmModal({
                 title: t("revertDoneTitle"),
-                message: `${t("revertDoneSummaryText", { lines: formatNumber(data.uncommented_lines || 0) })}\n\n${t("revertDoneNextStep")}`,
+                message: doneMsg,
                 confirmLabel: t("restartYesBtn"),
                 confirmClass: "primary"
             });
@@ -2090,6 +2359,28 @@
         document.querySelectorAll("[data-stop-addon]").forEach((btn) => {
             btn.addEventListener("click", stopAddon);
         });
+
+        const undoBtn = $("undoChangesBtn");
+        if (undoBtn) undoBtn.addEventListener("click", undoUnsavedChanges);
+
+        document.querySelectorAll("[data-quick-filter]").forEach((btn) => {
+            btn.addEventListener("click", () => setQuickFilter(btn.dataset.quickFilter));
+        });
+
+        const createBackupBtn = $("createBackupBtn");
+        if (createBackupBtn) createBackupBtn.addEventListener("click", createManualBackup);
+
+        const codeConfirmBtn = $("codeModalConfirmBtn");
+        if (codeConfirmBtn) {
+            codeConfirmBtn.addEventListener("click", () => {
+                const handler = state.codeModalConfirmHandler;
+                state.codeModalConfirmHandler = null;
+                if (typeof handler === "function") handler();
+            });
+        }
+
+        const manualInitBtn = $("confirmManualInitBtn");
+        if (manualInitBtn) manualInitBtn.addEventListener("click", confirmManualInitialize);
 
         $("errorRefreshBtn").addEventListener("click", refreshData);
         $("restartNowBannerBtn").addEventListener("click", () => restartHA(true));

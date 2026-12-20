@@ -16,11 +16,12 @@ By default, Home Assistant records every state and attribute change for almost e
 
 Recorder GUI Manager solves this without manual YAML editing:
 
-- **Identify Top Spammers Immediately:** View exact record counts, estimated disk usage (including deduplicated `state_attributes`), and reclaimable SQLite space per entity and grouped by device.
+- **Identify Top Spammers Immediately:** View exact record counts, estimated disk usage with byte-based percentage share (`%`), last recorded state change timestamps, and reclaimable SQLite space per entity and grouped by device.
+- **Quick Filters & Fast Bulk Selection:** Use one-click filters (**Top 10**, **> 10k**, **Orphaned / Disabled**) and hold **`Shift + Click`** to select contiguous ranges of entities for batch purging.
 - **Point-and-Click Exclusions:** Exclude (or allowlist) single entities, an entire device with one click, whole domains (`sensor`, `automation`, etc.), event types, or wildcard patterns (`sensor.*_rssi`) with live match counts.
-- **Clean, Single-Page Interface:** Minimal top header with a `⋯` tools menu and a collapsible **Rules & Settings** panel so you can stay focused on your entity list.
-- **Fast Bulk Selection (`Shift + Click`):** Select contiguous ranges of entities with `Shift + Click` to purge history (and optionally exclude them) in a single batch.
-- **Backup Restore, Export & Import:** Download or upload `recorder_manager.yaml` with one click, and browse or restore timestamped `configuration.yaml` backups directly from the UI.
+- **Two-Step Save with Diff Preview & Undo:** Review exact line-by-line `+` / `-` changes before saving to `recorder_manager.yaml`, or discard unsaved edits instantly with **Undo All**.
+- **Automatic or Manual Setup Mode:** Choose **Automatic setup** (creates a backup, migrates existing rules, and links `configuration.yaml`) or **Manual mode** (leaves `configuration.yaml` completely untouched — even on uninstall).
+- **Backup Restore, Export & Import:** Create manual `.manual.bak` snapshots, restore timestamped `configuration.yaml` backups, and export or import `recorder_manager.yaml` directly from the UI.
 - **Recorder Performance Settings:** Adjust `purge_keep_days`, `commit_interval`, `auto_purge`, and `auto_repack`, and trigger `Database Repack` directly from the interface.
 - **Configuration Drift Protection:** Detects if another integration or manual edit adds a new `recorder:` section to `configuration.yaml` and offers one-click import and merge.
 - **Non-Destructive Setup & Clean Uninstall:** Automatically backs up `configuration.yaml`, migrates any existing `recorder:` block, and includes a one-click **Uninstall App** cleanup tool that restores your original configuration.
@@ -33,8 +34,8 @@ Recorder GUI Manager solves this without manual YAML editing:
 
 1. **Install** the app and click **Start** (auto-boot is intentionally disabled so it only runs when needed).
 2. Click **Open Web UI**.
-3. On first launch, review the safety notice and click **I understand, initialize setup** to back up `configuration.yaml` and link `recorder_manager.yaml`.
-4. Expand **Rules & Settings** to configure globs, domains, events, or retention settings—or select entities/devices directly in the list below—then click **Save**.
+3. On first launch, choose between **Automatic setup** (backs up and links `configuration.yaml`) or **Manual mode** (leaves `configuration.yaml` completely untouched).
+4. Expand **Rules & Settings** to configure globs, domains, events, or retention settings—or select entities/devices directly in the list below—then click **Save** to review the diff and confirm.
 5. **Restart Home Assistant** so Core loads the updated `recorder_manager.yaml` rules.
 6. Open **`⋯` → Sleep mode** (or simply close the tab and wait 10 minutes) to shut down the container until your next edit.
 
@@ -42,4 +43,4 @@ Recorder GUI Manager solves this without manual YAML editing:
 
 ## Documentation
 
-Please check the **Documentation** tab (`DOCS.md`) for full details on file structure, backups & export/import, database compatibility, custom languages, and restoring your configuration before uninstalling.
+Please check the **Documentation** tab (`DOCS.md`) for full details on file structure, manual vs. automatic mode, backups & export/import, database compatibility, custom languages, and restoring your configuration before uninstalling.

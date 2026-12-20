@@ -222,6 +222,7 @@ async def get_state():
     async with yaml_lock:
         scan = await asyncio.to_thread(yaml_mgr.scan_main_config)
         managed_cfg = await asyncio.to_thread(yaml_mgr.load_managed_config)
+        install_mode = await asyncio.to_thread(yaml_mgr.get_install_mode)
         yaml_preview = yaml_mgr.render_clean_yaml(managed_cfg)
 
     ha_info = await fetch_entities_and_devices(db_url=managed_cfg.get("db_url"))
@@ -236,6 +237,7 @@ async def get_state():
         "entities": ha_info["entities"],
         "domains": ha_info["domains"],
         "db_stats": ha_info["db_stats"],
+        "install_mode": install_mode,
     }
 
 
@@ -250,6 +252,14 @@ async def initialize_setup():
     logger.info(
         "Initial setup completed (migrated blocks: %s)", res.get("migrated_blocks", 0)
     )
+    return {"ok": True, **res}
+
+
+@app.post("/api/initialize-manual")
+async def initialize_manual():
+    async with yaml_lock:
+        res = await asyncio.to_thread(yaml_mgr.create_managed_only)
+    logger.info("Manual mode initialized (configuration.yaml untouched)")
     return {"ok": True, **res}
 
 
@@ -270,13 +280,6 @@ async def migrate_drift():
 @app.post("/api/save")
 async def save_config(payload: SaveConfigRequest):
     async with yaml_lock:
-        scan = await asyncio.to_thread(yaml_mgr.scan_main_config)
-        if not scan["has_managed_include"]:
-            await asyncio.to_thread(
-                yaml_mgr.initialize_or_migrate,
-                migrate_foreign=True,
-                is_first_run=True,
-            )
         res = await asyncio.to_thread(yaml_mgr.save_managed_config, payload.config)
     logger.info("Saved recorder_manager.yaml")
     return {"ok": True, **res}
@@ -316,6 +319,14 @@ async def list_backups():
     async with yaml_lock:
         backups = await asyncio.to_thread(yaml_mgr.list_backups)
     return {"backups": backups}
+
+
+@app.post("/api/backups/create")
+async def create_backup():
+    async with yaml_lock:
+        res = await asyncio.to_thread(yaml_mgr.create_manual_backup)
+    logger.info("Created manual backup: %s", res["filename"])
+    return {"ok": True, **res}
 
 
 @app.post("/api/backups/restore")
