@@ -117,17 +117,26 @@ def _resolve_sqlite_db_path(base_dir: Path, db_url: str | None = None) -> Path:
 
 def _query_modern_schema(
     cur: sqlite3.Cursor, has_state_attributes: bool
-) -> list[tuple[str, int, float, float | None]]:
+) -> list[tuple[str, int, float, float | None, float | None]]:
     if has_state_attributes:
         cur.execute(
             """
             WITH raw_counts AS (
-                SELECT metadata_id, attributes_id, COUNT(*) AS cnt, MAX(last_updated_ts) AS last_ts
+                SELECT
+                    metadata_id,
+                    attributes_id,
+                    COUNT(*) AS cnt,
+                    MAX(last_updated_ts) AS last_ts,
+                    MIN(last_updated_ts) AS first_ts
                 FROM states
                 GROUP BY metadata_id, attributes_id
             ),
             entity_totals AS (
-                SELECT metadata_id, SUM(cnt) AS record_count, MAX(last_ts) AS last_updated_ts
+                SELECT
+                    metadata_id,
+                    SUM(cnt) AS record_count,
+                    MAX(last_ts) AS last_updated_ts,
+                    MIN(first_ts) AS first_updated_ts
                 FROM raw_counts
                 GROUP BY metadata_id
             ),
@@ -151,7 +160,8 @@ def _query_modern_schema(
                 sm.entity_id,
                 et.record_count,
                 COALESCE(eab.attr_bytes, 0.0) AS attr_bytes,
-                et.last_updated_ts
+                et.last_updated_ts,
+                et.first_updated_ts
             FROM entity_totals et
             JOIN states_meta sm ON et.metadata_id = sm.metadata_id
             LEFT JOIN entity_attr_bytes eab ON et.metadata_id = eab.metadata_id
@@ -160,9 +170,18 @@ def _query_modern_schema(
     else:
         cur.execute(
             """
-            SELECT sm.entity_id, et.record_count, 0.0 AS attr_bytes, et.last_updated_ts
+            SELECT
+                sm.entity_id,
+                et.record_count,
+                0.0 AS attr_bytes,
+                et.last_updated_ts,
+                et.first_updated_ts
             FROM (
-                SELECT metadata_id, COUNT(*) AS record_count, MAX(last_updated_ts) AS last_updated_ts
+                SELECT
+                    metadata_id,
+                    COUNT(*) AS record_count,
+                    MAX(last_updated_ts) AS last_updated_ts,
+                    MIN(last_updated_ts) AS first_updated_ts
                 FROM states
                 GROUP BY metadata_id
             ) et
@@ -172,10 +191,17 @@ def _query_modern_schema(
     return cur.fetchall()
 
 
-def _query_legacy_schema(cur: sqlite3.Cursor) -> list[tuple[str, int, float, str | None]]:
+def _query_legacy_schema(
+    cur: sqlite3.Cursor,
+) -> list[tuple[str, int, float, str | None, str | None]]:
     cur.execute(
         """
-        SELECT entity_id, COUNT(*) AS cnt, SUM(COALESCE(LENGTH(attributes), 0)) AS attr_bytes, MAX(last_updated)
+        SELECT
+            entity_id,
+            COUNT(*) AS cnt,
+            SUM(COALESCE(LENGTH(attributes), 0)) AS attr_bytes,
+            MAX(last_updated),
+            MIN(last_updated)
         FROM states
         GROUP BY entity_id
         """
@@ -186,7 +212,7 @@ def _query_legacy_schema(cur: sqlite3.Cursor) -> list[tuple[str, int, float, str
 def _read_sqlite_stats_sync(
     config_dir: Path | None = None,
     db_url: str | None = None,
-) -> tuple[dict[str, Any], dict[str, dict[str, int]]]:
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     base_dir = config_dir or resolve_config_dir()
     db_path = _resolve_sqlite_db_path(base_dir, db_url=db_url)
     wal_path = Path(f"{db_path}-wal")
@@ -202,7 +228,7 @@ def _read_sqlite_stats_sync(
         "reclaimable_mb": 0.0,
         "total_records": 0,
     }
-    entity_stats: dict[str, dict[str, int]] = {}
+    entity_stats: dict[str, dict[str, Any]] = {}
 
     if not db_path.exists():
         return db_stats, entity_stats
@@ -234,7 +260,7 @@ def _read_sqlite_stats_sync(
             else _query_legacy_schema(cur)
         )
 
-        for eid, cnt, attr_bytes, last_ts in rows:
+        for eid, cnt, attr_bytes, last_ts, first_ts in rows:
             if eid:
                 count = int(cnt or 0)
                 db_stats["total_records"] += count
@@ -244,6 +270,7 @@ def _read_sqlite_stats_sync(
                         count * ESTIMATED_STATE_ROW_BYTES + round(attr_bytes or 0.0)
                     ),
                     "last_updated_ts": last_ts,
+                    "first_updated_ts": first_ts,
                 }
     except Exception as exc:
         logger.exception("Failed to read SQLite database at %s", db_path)
@@ -333,7 +360,13 @@ def _collect_all_sync(
         reg_entry = registry_map.get(eid)
         state_entry = live_states.get(eid)
         db_entry = sqlite_entities.get(
-            eid, {"record_count": 0, "disk_bytes": 0, "last_updated_ts": None}
+            eid,
+            {
+                "record_count": 0,
+                "disk_bytes": 0,
+                "last_updated_ts": None,
+                "first_updated_ts": None,
+            },
         )
         is_orphaned = (
             live_states_available and reg_entry is None and state_entry is None
@@ -370,6 +403,7 @@ def _collect_all_sync(
                 "record_count": db_entry["record_count"],
                 "disk_bytes": db_entry["disk_bytes"],
                 "last_updated_ts": db_entry["last_updated_ts"],
+                "first_updated_ts": db_entry["first_updated_ts"],
                 "is_orphaned": is_orphaned,
                 "is_disabled": is_disabled,
                 "is_unavailable": is_unavailable,

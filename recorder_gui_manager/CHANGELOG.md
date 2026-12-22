@@ -1,3 +1,14 @@
+# 1.2.0
+
+## Added
+
+- **Redesigned interface**
+- **Write rate estimate:** Displays each entity's estimated average write frequency (`~X/h`, `~X/d`, or `<1/d`) directly beneath its record count based on `first_updated_ts` and `last_updated_ts`.
+- **Top 8 Domain storage breakdown bar:** Shows the largest domains by estimated byte share as clickable pills above the entity list to quickly filter by domain.
+- **Clickable glob match counts:** Clicking the match count on any saved `entity_globs` chip now opens the dry-run list of matching entities.
+- **Last refreshed timestamp:** Displays when database statistics were last loaded in the top header stats bar.
+- **Scroll-to-top button:** Added a floating button in the bottom-right corner when scrolling down long entity lists.
+
 # 1.1.0
 
 ## Added

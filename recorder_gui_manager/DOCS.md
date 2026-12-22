@@ -77,7 +77,7 @@ recorder: !include recorder_manager.yaml
 
 The top header keeps everyday actions front and center while organizing secondary tools under the **`⋯` (More actions)** menu:
 
-- **Stats Bar:** Displays the total number of tracked/stored entities, current SQLite database size (plus `home-assistant_v2.db-wal` size whenever an active WAL file is present), total state records, and an estimated **reclaimable space** hint (`~X MB reclaimable`) when fragmented free pages exceed `0.5 MB`.
+- **Stats Bar:** Displays the total number of tracked/stored entities, current SQLite database size (plus `home-assistant_v2.db-wal` size whenever an active WAL file is present), total state records, an estimated **reclaimable space** hint (`~X MB reclaimable`) when fragmented free pages exceed `0.5 MB`, and the **last refreshed timestamp**.
 - **Refresh:** Reloads entity registry data, live states, and SQLite statistics.
 - **Undo All:** Reverts all unsaved draft changes back to the last saved configuration (visible only when there are unsaved edits).
 - **Save / Save \*:** Opens a **two-step diff preview** showing exact added (`+`) and removed (`-`) lines before writing changes to `recorder_manager.yaml`. Highlights in orange whenever there are unsaved changes.

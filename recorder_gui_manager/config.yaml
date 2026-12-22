@@ -1,5 +1,5 @@
 name: "Recorder GUI Manager"
-version: "1.1.0"
+version: "1.2.0"
 slug: "recorder_gui_manager"
 description: "Graphical interface for managing Recorder, excluding entities, and purging history."
 arch:

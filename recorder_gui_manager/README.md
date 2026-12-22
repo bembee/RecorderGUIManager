@@ -16,7 +16,7 @@ By default, Home Assistant records every state and attribute change for almost e
 
 Recorder GUI Manager solves this without manual YAML editing:
 
-- **Identify Top Spammers Immediately:** View exact record counts, estimated disk usage with byte-based percentage share (`%`), last recorded state change timestamps, and reclaimable SQLite space per entity and grouped by device.
+- **Identify Top Spammers Immediately:** View exact record counts, estimated write rates (`~X/h`, `~X/d`), estimated disk usage with byte-based percentage share (`%`), last recorded state change timestamps, and reclaimable SQLite space per entity and grouped by device.
 - **Quick Filters & Fast Bulk Selection:** Use one-click filters (**Top 10**, **> 10k**, **Orphaned / Disabled**) and hold **`Shift + Click`** to select contiguous ranges of entities for batch purging.
 - **Point-and-Click Exclusions:** Exclude (or allowlist) single entities, an entire device with one click, whole domains (`sensor`, `automation`, etc.), event types, or wildcard patterns (`sensor.*_rssi`) with live match counts.
 - **Two-Step Save with Diff Preview & Undo:** Review exact line-by-line `+` / `-` changes before saving to `recorder_manager.yaml`, or discard unsaved edits instantly with **Undo All**.

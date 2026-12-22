@@ -41,6 +41,7 @@
         quickFilter: "none", // "none" | "top10" | "over10k" | "cleanup"
         globPreviewMatches: [],
         codeModalConfirmHandler: null,
+        lastLoadedTs: null,
     };
 
     const $ = (id) => document.getElementById(id);
@@ -107,11 +108,9 @@
     }
 
     function formatNumber(num) {
-        const dict = loadedTranslations[state.lang] || loadedTranslations.en || {};
-        const loc = dict._locale || (state.lang === "hu" ? "hu-HU" : "en-US");
         const val = Number(num || 0);
         try {
-            return val.toLocaleString(loc);
+            return val.toLocaleString(getActiveLocale());
         } catch (_) {
             return val.toLocaleString("en-US");
         }
@@ -346,6 +345,9 @@
         document.documentElement.lang = state.lang;
         document.querySelectorAll("[data-i18n]").forEach((el) => {
             el.textContent = t(el.getAttribute("data-i18n"));
+        });
+        document.querySelectorAll("[data-i18n-html]").forEach((el) => {
+            el.innerHTML = t(el.getAttribute("data-i18n-html"));
         });
         document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
             el.placeholder = t(el.getAttribute("data-i18n-placeholder"));
@@ -671,7 +673,7 @@
         }
     }
 
-    function renderChipList(containerId, items, onRemove, extraLabelFn = null) {
+    function renderChipList(containerId, items, onRemove, extraLabelFn = null, onMetaClick = null) {
         const container = $(containerId);
         container.innerHTML = "";
         for (const item of items) {
@@ -683,10 +685,20 @@
             chip.appendChild(codeEl);
 
             if (extraLabelFn) {
-                const metaSpan = document.createElement("span");
-                metaSpan.className = "chip-meta";
-                metaSpan.textContent = `(${extraLabelFn(item)})`;
-                chip.appendChild(metaSpan);
+                if (onMetaClick) {
+                    const metaBtn = document.createElement("button");
+                    metaBtn.type = "button";
+                    metaBtn.className = "chip-match-btn";
+                    metaBtn.textContent = `(${extraLabelFn(item)})`;
+                    metaBtn.title = t("globShowMatchesBtn");
+                    metaBtn.addEventListener("click", () => onMetaClick(item));
+                    chip.appendChild(metaBtn);
+                } else {
+                    const metaSpan = document.createElement("span");
+                    metaSpan.className = "chip-meta";
+                    metaSpan.textContent = `(${extraLabelFn(item)})`;
+                    chip.appendChild(metaSpan);
+                }
             }
 
             const removeBtn = document.createElement("button");
@@ -767,6 +779,24 @@
         });
     }
 
+    function showGlobDryRunForPattern(pattern) {
+        if (!state.appState) return;
+        const rx = getGlobRegex(pattern);
+        const matches = (state.appState.entities || [])
+            .map((e) => e.entity_id)
+            .filter((id) => rx.test(id));
+        openCodeModal({
+            title: t("globDryRunTitle", { pattern }),
+            intro: t("globDryRunIntro", { count: formatNumber(matches.length) }),
+            content: matches.length > 0 ? matches.join("\n") : t("noResults")
+        });
+    }
+
+    function getActiveLocale() {
+        const dict = loadedTranslations[state.lang] || loadedTranslations.en || {};
+        return dict._locale || state.lang || undefined;
+    }
+
     function renderGlobs() {
         if (!state.appState || !state.config) return;
         const entities = state.appState.entities || [];
@@ -777,7 +807,9 @@
                 if (rx.test(entity.entity_id)) matchCount += 1;
             }
             return t("globCount", { count: formatNumber(matchCount) });
-        });
+        },
+            showGlobDryRunForPattern
+        );
     }
 
     function addGlob() {
@@ -893,7 +925,16 @@
                 size: db.db_size_mb ?? 0,
                 records: formatNumber(db.total_records)
             });
-        $("statsBar").textContent = baseText + formatReclaimableHint(db);
+
+        let updatedText = "";
+        if (state.lastLoadedTs) {
+            const dict = loadedTranslations[state.lang] || loadedTranslations.en || {};
+            const loc = dict._locale || state.lang || undefined;
+            const tsStr = state.lastLoadedTs.toLocaleString(loc);
+            updatedText = ` | ${t("lastRefreshedLabel", { date: tsStr })}`;
+        }
+
+        $("statsBar").textContent = baseText + formatReclaimableHint(db) + updatedText;
     }
 
     function populateDomainDropdowns() {
@@ -996,6 +1037,7 @@
         const showManualBanner = Boolean(state.appState.first_run_required && state.suppressFirstRunModal);
         showElement("manualSetupBanner", showManualBanner);
 
+        state.lastLoadedTs = new Date();
         updateStatsBar();
         populateDomainDropdowns();
         updateGlobPreview();
@@ -1086,16 +1128,41 @@
         }
     }
 
-    function formatLastUpdated(rawTs) {
-        if (rawTs === null || rawTs === undefined || rawTs === "") return "";
+    function parseTimestampMs(rawTs) {
+        if (rawTs === null || rawTs === undefined || rawTs === "") return null;
         const num = Number(rawTs);
         const dt = Number.isFinite(num) ? new Date(num * 1000) : new Date(String(rawTs));
-        if (Number.isNaN(dt.getTime())) return "";
+        const ms = dt.getTime();
+        return Number.isNaN(ms) ? null : ms;
+    }
+
+    function formatLastUpdated(rawTs) {
+        const ms = parseTimestampMs(rawTs);
+        if (ms === null) return "";
+        const dt = new Date(ms);
         try {
-            return dt.toLocaleString(state.lang === "hu" ? "hu-HU" : "en-US");
+            return dt.toLocaleString(getActiveLocale());
         } catch (_) {
             return dt.toLocaleString();
         }
+    }
+
+    function formatWriteRate(recordCount, firstTs, lastTs) {
+        if (!recordCount || recordCount < 2) return "";
+        const startMs = parseTimestampMs(firstTs);
+        const endMs = parseTimestampMs(lastTs);
+        if (startMs === null || endMs === null || endMs <= startMs) return "";
+
+        const hours = Math.max((endMs - startMs) / 3600000, 1);
+        const perHour = recordCount / hours;
+        if (perHour >= 10) {
+            return t("writeRatePerHour", { rate: formatNumber(Math.round(perHour)) });
+        }
+        const perDay = perHour * 24;
+        if (perDay >= 1) {
+            return t("writeRatePerDay", { rate: formatNumber(Math.round(perDay)) });
+        }
+        return t("writeRateLessThanDay");
     }
 
     async function createManualBackup() {
@@ -1310,6 +1377,41 @@
         return entries;
     }
 
+    function renderDomainSummary(totalBytes) {
+        const bar = $("domainSummaryBar");
+        if (!bar || !state.appState) return;
+
+        const byDomain = new Map();
+        for (const e of state.appState.entities || []) {
+            const bytes = e.disk_bytes || 0;
+            if (bytes <= 0) continue;
+            byDomain.set(e.domain, (byDomain.get(e.domain) || 0) + bytes);
+        }
+
+        const sorted = Array.from(byDomain.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 8);
+
+        if (sorted.length === 0 || totalBytes <= 0) {
+            bar.innerHTML = "";
+            bar.classList.add("hidden");
+            return;
+        }
+
+        const activeDomain = $("domainFilter").value;
+        bar.innerHTML = sorted.map(([dom, bytes]) => {
+            const pct = ((bytes / totalBytes) * 100).toFixed(1);
+            const domAttr = escapeHtml(dom);
+            return `
+              <button type="button" class="domain-pill ${activeDomain === dom ? "active" : ""}" data-domain-pill="${domAttr}" title="${escapeHtml(formatBytes(bytes))}">
+                <span>${domAttr}</span>
+                <span class="pill-pct">${pct}%</span>
+              </button>
+            `;
+        }).join("");
+        bar.classList.remove("hidden");
+    }
+
     function renderEntityRow(entry, activeEntitySet, totalBytes) {
         const { entity: e, evalState } = entry;
         const isChecked = activeEntitySet.has(e.entity_id);
@@ -1318,7 +1420,11 @@
             : t("excludeCheckboxLabel");
         const lastUpdatedStr = formatLastUpdated(e.last_updated_ts);
         const lastUpdatedHtml = lastUpdatedStr
-            ? ` <span class="pct-inline" title="${escapeHtml(t("lastUpdatedTooltip"))}">• ${escapeHtml(lastUpdatedStr)}</span>`
+            ? `<div class="entity-last-updated">${escapeHtml(t("lastUpdatedLabel", { date: lastUpdatedStr }))}</div>`
+            : "";
+        const rateStr = formatWriteRate(e.record_count, e.first_updated_ts, e.last_updated_ts);
+        const rateHtml = rateStr
+            ? `<div class="pct-inline" title="${escapeHtml(t("writeRateTooltip"))}">${escapeHtml(rateStr)}</div>`
             : "";
         const entityBytes = e.disk_bytes || 0;
         const pct = totalBytes > 0 ? ((entityBytes / totalBytes) * 100).toFixed(1) : "0.0";
@@ -1343,10 +1449,13 @@
             <span class="name-text">${escapeHtml(e.friendly_name)}</span>
             <span class="ext-icon" aria-hidden="true">↗</span>
           </a>
-          <div class="entity-id-sub"><code>${eidAttr}</code>${lastUpdatedHtml}</div>
+          <div class="entity-id-sub">
+            <code>${eidAttr}</code>
+            ${lastUpdatedHtml}
+          </div>
         </td>
         <td>${badgeHtml}</td>
-        <td class="num-cell"><strong>${formatNumber(e.record_count)}</strong></td>
+        <td class="num-cell"><strong>${formatNumber(e.record_count)}</strong>${rateHtml}</td>
         <td class="num-cell size-cell">${escapeHtml(formatBytes(e.disk_bytes))}${pctHtml}</td>
         <td>
           <label class="inline-check-label">
@@ -1403,7 +1512,7 @@
               <th scope="col">${escapeHtml(t("thHistory"))}</th>
             </tr>
           </thead>
-         <tbody>${entries.map((entry) => renderEntityRow(entry, activeEntitySet, totalBytes)).join("")}</tbody>
+          <tbody>${entries.map((entry) => renderEntityRow(entry, activeEntitySet, totalBytes)).join("")}</tbody>
         </table>
       </div>
     `;
@@ -1458,6 +1567,7 @@
             if (evaluateRecording(entity, ruleSets).recorded) recordedCount += 1;
             else excludedCount += 1;
         }
+        renderDomainSummary(totalBytes);
         $("filterCountLabel").textContent = t("filterResultCountExtended", {
             shown: formatNumber(entries.length),
             total: formatNumber(state.appState.entities.length),
@@ -1573,7 +1683,7 @@
             </div>
           </div>
           ${isExpanded ? buildTableHtml(g.items, activeEntitySet, g.device_id, totalBytes) : ""}
-          </div>
+        </div>
       `;
         }).join("");
 
@@ -1669,6 +1779,7 @@
             content: buildYamlPreview(state.config)
         });
     }
+
     function showRestartBanner(reverted = false) {
         $("restartBannerTitleEl").textContent = reverted
             ? t("restartBannerRevertedTitle")
@@ -2325,9 +2436,6 @@
             });
         }
 
-        const settingsBackupsBtn = $("settingsBackupsBtn");
-        if (settingsBackupsBtn) settingsBackupsBtn.addEventListener("click", openBackupsModal);
-
         const accordion = $("rulesAccordion");
         if (accordion) {
             if (getStoredPreference("rm_rules_open") === "true") accordion.open = true;
@@ -2367,6 +2475,30 @@
             btn.addEventListener("click", () => setQuickFilter(btn.dataset.quickFilter));
         });
 
+        const domainSummaryBar = $("domainSummaryBar");
+        if (domainSummaryBar) {
+            domainSummaryBar.addEventListener("click", (event) => {
+                const btn = event.target instanceof Element ? event.target.closest("[data-domain-pill]") : null;
+                if (!btn) return;
+                const dom = btn.dataset.domainPill;
+                const sel = $("domainFilter");
+                sel.value = sel.value === dom ? "" : dom;
+                renderEntities();
+            });
+        }
+
+        const scrollTopBtn = $("scrollTopBtn");
+        if (scrollTopBtn) {
+            const onScroll = () => {
+                scrollTopBtn.classList.toggle("show", window.scrollY > 300);
+            };
+            window.addEventListener("scroll", onScroll, { passive: true });
+            scrollTopBtn.addEventListener("click", () => {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+            });
+            onScroll();
+        }
+
         const createBackupBtn = $("createBackupBtn");
         if (createBackupBtn) createBackupBtn.addEventListener("click", createManualBackup);
 
@@ -2385,7 +2517,6 @@
         $("errorRefreshBtn").addEventListener("click", refreshData);
         $("restartNowBannerBtn").addEventListener("click", () => restartHA(true));
         $("restartLaterBannerBtn").addEventListener("click", () => hideElement("restartBanner"));
-        $("switchExcludeBannerBtn").addEventListener("click", () => switchRuleMode("exclude"));
         $("driftMigrateBtn").addEventListener("click", migrateDrift);
 
         $("globInput").addEventListener("input", debounce(updateGlobPreview, 120));
@@ -2396,7 +2527,11 @@
             }
         });
         $("addGlobBtn").addEventListener("click", addGlob);
-        $("modeToggleBtn").addEventListener("click", toggleRuleMode);
+        $("modeToggleBtn").addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            toggleRuleMode();
+        });
         ["purgeKeepDays", "commitInterval", "autoPurgeCheck", "autoRepackCheck"].forEach((id) => {
             $(id).addEventListener("change", updateGeneral);
         });

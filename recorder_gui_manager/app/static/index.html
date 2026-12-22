@@ -86,11 +86,6 @@
           automatically.
         </div>
       </div>
-      <div>
-        <button type="button" id="switchExcludeBannerBtn" class="warning" data-i18n="switchToExcludeBtn">
-          Switch to Blocklist (exclude:)
-        </button>
-      </div>
     </div>
 
     <div class="banner warning hidden" id="manualSetupBanner">
@@ -118,9 +113,12 @@
 
     <details class="card card-spaced rules-accordion" id="rulesAccordion">
       <summary class="accordion-summary">
-        <span class="accordion-title">Rules &amp; Settings</span>
-        <span class="accordion-hint muted-note">Wildcard globs, domains, events, retention &amp; database
-          maintenance</span>
+        <span class="accordion-title" data-i18n="rulesAccordionTitle">Rules &amp; Settings</span>
+        <div class="accordion-summary-right">
+          <span class="accordion-hint muted-note" data-i18n="rulesAccordionHint">Wildcard globs, domains, events,
+            retention &amp; database maintenance</span>
+          <button type="button" id="modeToggleBtn" class="btn-xs"></button>
+        </div>
       </summary>
 
       <div class="accordion-body">
@@ -128,7 +126,6 @@
           <div class="panel-col">
             <div class="panel-col-header">
               <h3 id="globCardTitleEl" data-i18n="globCardTitle">Exclude wildcard patterns (entity_globs)</h3>
-              <button type="button" id="modeToggleBtn" class="btn-sm"></button>
             </div>
             <div class="inline-form">
               <input type="text" id="globInput" data-i18n-placeholder="globPlaceholder"
@@ -152,8 +149,7 @@
             <div class="sub-rule-block">
               <div class="inline-form">
                 <input type="text" id="eventTypeInput" list="commonEventTypes"
-                  data-i18n-placeholder="eventTypePlaceholder"
-                  placeholder="Event type (e.g. call_service, automation_triggered)" />
+                  data-i18n-placeholder="eventTypePlaceholder" placeholder="Event type (e.g. call_service)" />
                 <datalist id="commonEventTypes">
                   <option value="call_service"></option>
                   <option value="service_registered"></option>
@@ -177,40 +173,40 @@
 
           <div class="panel-col">
             <div class="panel-col-header">
-              <h3>Recorder Settings</h3>
+              <h3 id="settingsCardTitleEl" data-i18n="settingsCardTitle">Recorder Settings</h3>
             </div>
             <div class="settings-stack">
-              <label class="opt-label">
-                <span data-i18n="keepDaysLabel">Purge keep days:</span>
-                <a href="https://www.home-assistant.io/integrations/recorder/#purge_keep_days" target="_blank"
-                  rel="noopener noreferrer" class="info-link" title="Home Assistant Recorder docs: purge_keep_days"
-                  aria-label="purge_keep_days documentation">ⓘ</a>
+              <label class="opt-label opt-row">
+                <span>
+                  <span data-i18n="keepDaysLabel">Purge keep days:</span>
+                  <a href="https://www.home-assistant.io/integrations/recorder/#purge_keep_days" target="_blank"
+                    rel="noopener noreferrer" class="info-link" aria-label="purge_keep_days documentation">ⓘ</a>
+                </span>
                 <input type="number" id="purgeKeepDays" min="1" max="3650" placeholder="10" class="num-input-sm" />
               </label>
-              <label class="opt-label">
-                <span data-i18n="commitIntervalLabel">Commit interval (s):</span>
-                <a href="https://www.home-assistant.io/integrations/recorder/#commit_interval" target="_blank"
-                  rel="noopener noreferrer" class="info-link" title="Home Assistant Recorder docs: commit_interval"
-                  aria-label="commit_interval documentation">ⓘ</a>
-                <input type="number" id="commitInterval" min="0" max="3600" class="num-input-sm" placeholder="5" />
+              <label class="opt-label opt-row">
+                <span>
+                  <span data-i18n="commitIntervalLabel">Commit interval (s):</span>
+                  <a href="https://www.home-assistant.io/integrations/recorder/#commit_interval" target="_blank"
+                    rel="noopener noreferrer" class="info-link" aria-label="commit_interval documentation">ⓘ</a>
+                </span>
+                <input type="number" id="commitInterval" min="0" max="3600" placeholder="5" class="num-input-sm" />
               </label>
               <div class="flex-row">
                 <label class="opt-label check">
                   <input type="checkbox" id="autoPurgeCheck" />
                   <span data-i18n="autoPurgeLabel">Auto purge</span>
                   <a href="https://www.home-assistant.io/integrations/recorder/#auto_purge" target="_blank"
-                    rel="noopener noreferrer" class="info-link" title="Home Assistant Recorder docs: auto_purge"
-                    aria-label="auto_purge documentation">ⓘ</a>
+                    rel="noopener noreferrer" class="info-link" aria-label="auto_purge documentation">ⓘ</a>
                 </label>
                 <label class="opt-label check" id="autoRepackLabelWrap">
                   <input type="checkbox" id="autoRepackCheck" />
                   <span data-i18n="autoRepackLabel">Auto repack</span>
                   <a href="https://www.home-assistant.io/integrations/recorder/#auto_repack" target="_blank"
-                    rel="noopener noreferrer" class="info-link" title="Home Assistant Recorder docs: auto_repack"
-                    aria-label="auto_repack documentation">ⓘ</a>
+                    rel="noopener noreferrer" class="info-link" aria-label="auto_repack documentation">ⓘ</a>
                 </label>
               </div>
-              <div class="flex-row sub-rule-block">
+              <div class="panel-col-footer">
                 <button type="button" id="openRepackBtn" class="warning btn-sm" data-i18n="repackBtn">Database
                   Repack</button>
               </div>
@@ -220,72 +216,77 @@
       </div>
     </details>
 
-    <div class="card card-spaced">
-      <div class="card-header-row">
-        <div class="filter-header-left">
-          <h3 data-i18n="filterCardTitle">Search &amp; Filter Entities</h3>
-          <div class="quick-filter-bar">
-            <button type="button" class="btn-xs" data-quick-filter="top10" data-i18n="qfTop10">Top 10</button>
-            <button type="button" class="btn-xs" data-quick-filter="over10k" data-i18n="qfOver10k">&gt; 10k</button>
-            <button type="button" class="btn-xs" data-quick-filter="cleanup" data-i18n="qfCleanup">Orphaned /
-              Disabled</button>
+    <div class="card card-spaced entities-section">
+      <div class="entities-section-header">
+        <div class="card-header-row">
+          <div class="filter-header-left">
+            <h3 data-i18n="filterCardTitle">Search &amp; Filter Entities</h3>
+            <div class="quick-filter-bar">
+              <button type="button" class="btn-xs" data-quick-filter="top10" data-i18n="qfTop10">Top 10</button>
+              <button type="button" class="btn-xs" data-quick-filter="over10k" data-i18n="qfOver10k">&gt; 10k</button>
+              <button type="button" class="btn-xs" data-quick-filter="cleanup" data-i18n="qfCleanup">Orphaned /
+                Disabled</button>
+            </div>
+          </div>
+
+          <div class="flex-row">
+            <span id="filterCountLabel" class="stats-bar"></span>
+            <button type="button" id="globalBulkPurgeBtn" class="danger btn-sm hidden"></button>
+            <button type="button" id="expandAllBtn" class="btn-sm" data-i18n="expandAllBtn">Expand all</button>
+            <button type="button" id="collapseAllBtn" class="btn-sm" data-i18n="collapseAllBtn">Collapse all</button>
           </div>
         </div>
 
-        <div class="flex-row">
-          <span id="filterCountLabel" class="stats-bar"></span>
-          <button type="button" id="globalBulkPurgeBtn" class="danger btn-sm hidden"></button>
-          <button type="button" id="expandAllBtn" class="btn-sm" data-i18n="expandAllBtn">Expand all</button>
-          <button type="button" id="collapseAllBtn" class="btn-sm" data-i18n="collapseAllBtn">Collapse all</button>
+        <div id="domainSummaryBar" class="domain-summary-bar hidden"></div>
+
+        <div class="filter-grid">
+          <div class="field-group">
+            <label for="searchInput" data-i18n="searchLabel">Search (name, entity_id, device)</label>
+            <input type="text" id="searchInput" data-i18n-placeholder="searchPlaceholder"
+              placeholder="e.g. binary, light, sensor..." />
+          </div>
+          <div class="field-group">
+            <label for="domainFilter" data-i18n="domainFilterLabel">Domain filter</label>
+            <select id="domainFilter"></select>
+          </div>
+          <div class="field-group">
+            <label for="statusFilter" data-i18n="statusFilterLabel">Recording status</label>
+            <select id="statusFilter">
+              <option value="all" data-i18n="statusAll">All statuses</option>
+              <option value="recorded" data-i18n="statusRecorded">Recorded only</option>
+              <option value="excluded" data-i18n="statusExcluded">Excluded / Not recorded</option>
+              <option value="direct_excluded" data-i18n="statusDirectExcluded">Directly configured (entities)</option>
+              <option value="disabled" data-i18n="statusDisabled">Disabled entities only</option>
+              <option value="unavailable" data-i18n="statusUnavailable">Unavailable entities only</option>
+              <option value="orphaned" data-i18n="statusOrphaned">Orphaned / Deleted entities only</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="sortMode" data-i18n="sortLabel">Sort by</label>
+            <select id="sortMode">
+              <option value="name_asc" data-i18n="sortAlphaAsc">ABC order (Device &amp; Entity)</option>
+              <option value="records_desc" data-i18n="sortRecordsDesc">DB records (descending)</option>
+              <option value="entity_id" data-i18n="sortEntityId">Entity ID (ABC)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="viewMode" data-i18n="viewLabel">View mode</label>
+            <select id="viewMode">
+              <option value="grouped" data-i18n="viewGrouped">Grouped by device</option>
+              <option value="flat" data-i18n="viewFlat">Flat list</option>
+            </select>
+          </div>
         </div>
       </div>
 
-      <div class="filter-grid">
-        <div class="field-group">
-          <label for="searchInput" data-i18n="searchLabel">Search (name, entity_id, device)</label>
-          <input type="text" id="searchInput" data-i18n-placeholder="searchPlaceholder"
-            placeholder="e.g. binary, light, sensor..." />
-        </div>
-        <div class="field-group">
-          <label for="domainFilter" data-i18n="domainFilterLabel">Domain filter</label>
-          <select id="domainFilter"></select>
-        </div>
-        <div class="field-group">
-          <label for="statusFilter" data-i18n="statusFilterLabel">Recording status</label>
-          <select id="statusFilter">
-            <option value="all" data-i18n="statusAll">All statuses</option>
-            <option value="recorded" data-i18n="statusRecorded">Recorded only</option>
-            <option value="excluded" data-i18n="statusExcluded">Excluded / Not recorded</option>
-            <option value="direct_excluded" data-i18n="statusDirectExcluded">Directly configured (entities)</option>
-            <option value="disabled" data-i18n="statusDisabled">Disabled entities only</option>
-            <option value="unavailable" data-i18n="statusUnavailable">Unavailable entities only</option>
-            <option value="orphaned" data-i18n="statusOrphaned">Orphaned / Deleted entities only</option>
-          </select>
-        </div>
-        <div class="field-group">
-          <label for="sortMode" data-i18n="sortLabel">Sort by</label>
-          <select id="sortMode">
-            <option value="name_asc" data-i18n="sortAlphaAsc">ABC order (Device &amp; Entity)</option>
-            <option value="records_desc" data-i18n="sortRecordsDesc">DB records (descending)</option>
-            <option value="entity_id" data-i18n="sortEntityId">Entity ID (ABC)</option>
-          </select>
-        </div>
-        <div class="field-group">
-          <label for="viewMode" data-i18n="viewLabel">View mode</label>
-          <select id="viewMode">
-            <option value="grouped" data-i18n="viewGrouped">Grouped by device</option>
-            <option value="flat" data-i18n="viewFlat">Flat list</option>
-          </select>
-        </div>
-      </div>
+      <div id="entitiesContainer" class="entities-section-body"></div>
     </div>
-    <div id="entitiesContainer"></div>
   </main>
 
   <div class="modal-backdrop" id="firstRunModal" role="dialog" aria-modal="true" aria-labelledby="firstRunTitleEl">
     <div class="modal modal-lg">
       <h2 id="firstRunTitleEl" class="text-warning" data-i18n="firstRunTitle">First Run – Choose Setup Mode</h2>
-      <p data-i18n="firstRunIntro">
+      <p data-i18n-html="firstRunIntro">
         Recorder GUI Manager stores your recording rules in <code>recorder_manager.yaml</code>. Choose how you want to
         connect it to Home Assistant:
       </p>
@@ -293,23 +294,27 @@
       <div class="setup-mode-box">
         <strong data-i18n="firstRunAutoTitle">Automatic setup (Recommended for beginners)</strong>
         <ul>
-          <li data-i18n="firstRunAuto1">Creates an untouched backup (<code>.initial.bak</code>) of
+          <li data-i18n-html="firstRunAuto1">Creates an untouched backup (<code>.initial.bak</code>) of
             <code>configuration.yaml</code>.
           </li>
-          <li data-i18n="firstRunAuto2">Comments out any existing <code>recorder:</code> block and migrates its settings
-            into <code>recorder_manager.yaml</code>.</li>
-          <li data-i18n="firstRunAuto3">Adds <code>recorder: !include recorder_manager.yaml</code> automatically.</li>
+          <li data-i18n-html="firstRunAuto2">Comments out any existing <code>recorder:</code> block and migrates its
+            settings into <code>recorder_manager.yaml</code>.</li>
+          <li data-i18n-html="firstRunAuto3">Adds <code>recorder: !include recorder_manager.yaml</code> automatically.
+          </li>
         </ul>
       </div>
 
       <div class="setup-mode-box">
         <strong data-i18n="firstRunManualTitle">Manual mode (Advanced users)</strong>
         <ul>
-          <li data-i18n="firstRunManual1">Does <strong>not</strong> modify <code>configuration.yaml</code> at all.</li>
-          <li data-i18n="firstRunManual2">Only creates and manages <code>recorder_manager.yaml</code>. Existing recorder
-            settings are <strong>not</strong> migrated automatically.</li>
-          <li data-i18n="firstRunManual3">You must manually add <code>recorder: !include recorder_manager.yaml</code> to
-            your <code>configuration.yaml</code> and restart Home Assistant.</li>
+          <li data-i18n-html="firstRunManual1">Does <strong>NOT</strong> modify <code>configuration.yaml</code> at all.
+          </li>
+          <li data-i18n-html="firstRunManual2">Only creates and manages <code>recorder_manager.yaml</code>. Existing
+            recorder settings are <strong>NOT</strong> migrated automatically.</li>
+          <li data-i18n-html="firstRunManual3">You must manually add
+            <code>recorder: !include recorder_manager.yaml</code>
+            to your <code>configuration.yaml</code> and restart Home Assistant.
+          </li>
         </ul>
       </div>
 
@@ -396,6 +401,12 @@
     </div>
   </div>
 
+  <button type="button" id="scrollTopBtn" class="scroll-top-btn" aria-label="Scroll to top" title="Back to top">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 19V5M5 12l7-7 7 7" />
+    </svg>
+  </button>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="static/app.js" defer></script>
